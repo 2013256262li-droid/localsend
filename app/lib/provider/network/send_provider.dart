@@ -11,6 +11,7 @@ import 'package:common/model/session_status.dart';
 import 'package:common/util/sleep.dart';
 import 'package:flutter/material.dart';
 import 'package:localsend_app/model/cross_file.dart';
+import 'package:localsend_app/model/persistence/transfer_type.dart';
 import 'package:localsend_app/model/send_mode.dart';
 import 'package:localsend_app/model/state/send/send_session_state.dart';
 import 'package:localsend_app/model/state/send/sending_file.dart';
@@ -20,6 +21,7 @@ import 'package:localsend_app/pages/send_page.dart';
 import 'package:localsend_app/provider/device_info_provider.dart';
 import 'package:localsend_app/provider/http_provider.dart';
 import 'package:localsend_app/provider/progress_provider.dart';
+import 'package:localsend_app/provider/receive_history_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/rust/api/http.dart' as rust_http;
@@ -354,14 +356,14 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
 
     if (state[sessionId]!.status != SessionStatus.sending) {
       _logger.info('Transfer was canceled.');
+      _recordSendHistory(sessionId: sessionId);
     } else {
       final hasError = sessionState.files.values.any((file) => file.status == FileStatus.failed);
       if (!hasError && sessionState.background == true) {
-        // close session because everything is fine and it is in background
+        _recordSendHistory(sessionId: sessionId);
         closeSession(sessionId);
         _logger.info('Transfer finished and session removed.');
       } else {
-        // keep session alive when there are errors or currently in foreground
         state = state.updateSession(
           sessionId: sessionId,
           state: (s) => s?.copyWith(
@@ -370,12 +372,83 @@ class SendNotifier extends Notifier<Map<String, SendSessionState>> {
           ),
         );
 
+        _recordSendHistory(sessionId: sessionId);
+
         if (hasError) {
           _logger.info('Transfer finished with errors.');
         } else {
           _logger.info('Transfer finished successfully.');
         }
       }
+    }
+  }
+
+  void _recordSendHistory({required String sessionId}) {
+    final sessionState = state[sessionId];
+    if (sessionState == null) {
+      return;
+    }
+
+    final target = sessionState.target;
+    final now = DateTime.now().toUtc();
+
+    for (final fileEntry in sessionState.files.entries) {
+      final fileId = fileEntry.key;
+      final sendingFile = fileEntry.value;
+
+      TransferStatus status;
+      String? errorMessage;
+
+      if (sendingFile.status == FileStatus.finished) {
+        status = TransferStatus.success;
+      } else if (sendingFile.status == FileStatus.failed) {
+        status = TransferStatus.failed;
+        errorMessage = sendingFile.errorMessage;
+      } else if (sendingFile.status == FileStatus.skipped) {
+        continue;
+      } else {
+        switch (sessionState.status) {
+          case SessionStatus.canceledBySender:
+            status = TransferStatus.canceledBySender;
+            break;
+          case SessionStatus.canceledByReceiver:
+            status = TransferStatus.canceledByReceiver;
+            break;
+          case SessionStatus.declined:
+            status = TransferStatus.declined;
+            break;
+          case SessionStatus.recipientBusy:
+            status = TransferStatus.recipientBusy;
+            break;
+          case SessionStatus.tooManyAttempts:
+            status = TransferStatus.tooManyAttempts;
+            break;
+          default:
+            status = TransferStatus.canceledBySender;
+        }
+      }
+
+      ref.redux(receiveHistoryProvider).dispatchAsync(
+            AddTransferHistoryEntryAction(
+              entryId: fileId,
+              fileName: sendingFile.file.fileName,
+              fileType: sendingFile.file.fileType,
+              path: sendingFile.path,
+              savedToGallery: false,
+              isMessage: sendingFile.file.preview != null &&
+                  sendingFile.file.fileType == FileType.text &&
+                  sessionState.files.length == 1,
+              fileSize: sendingFile.file.size,
+              peerAlias: target.alias,
+              peerIp: target.ip,
+              peerPort: target.port,
+              peerFingerprint: target.fingerprint,
+              transferType: TransferType.send,
+              status: status,
+              errorMessage: errorMessage ?? sessionState.errorMessage,
+              timestamp: now,
+            ),
+          );
     }
   }
 

@@ -17,6 +17,7 @@ import 'package:common/model/session_status.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:localsend_app/model/persistence/transfer_type.dart';
 import 'package:localsend_app/model/state/send/send_session_state.dart';
 import 'package:localsend_app/model/state/server/receive_session_state.dart';
 import 'package:localsend_app/model/state/server/receiving_file.dart';
@@ -544,7 +545,7 @@ class ReceiveController {
       await server.ref
           .redux(receiveHistoryProvider)
           .dispatchAsync(
-            AddHistoryEntryAction(
+            AddTransferHistoryEntryAction(
               entryId: fileId,
               fileName: receivingFile.desiredName!,
               fileType: receivingFile.file.fileType,
@@ -552,13 +553,20 @@ class ReceiveController {
               savedToGallery: savedToGallery,
               isMessage: false,
               fileSize: receivingFile.file.size,
-              senderAlias: receiveState.senderAlias,
+              peerAlias: receiveState.senderAlias,
+              peerIp: receiveState.sender.ip,
+              peerPort: receiveState.sender.port,
+              peerFingerprint: receiveState.sender.fingerprint,
+              transferType: TransferType.receive,
+              status: TransferStatus.success,
+              errorMessage: null,
               timestamp: DateTime.now().toUtc(),
             ),
           );
 
       _logger.info('Saved ${receivingFile.file.fileName}.');
     } catch (e, st) {
+      final errorMsg = e.toString();
       server.setState(
         (oldState) => oldState?.copyWith(
           session: oldState.session?.fileFinished(
@@ -566,10 +574,32 @@ class ReceiveController {
             status: FileStatus.failed,
             path: null,
             savedToGallery: false,
-            errorMessage: e.toString(),
+            errorMessage: errorMsg,
           ),
         ),
       );
+      
+      // Record failed receive to history
+      await server.ref.redux(receiveHistoryProvider).dispatchAsync(
+            AddTransferHistoryEntryAction(
+              entryId: fileId,
+              fileName: receivingFile.desiredName ?? receivingFile.file.fileName,
+              fileType: receivingFile.file.fileType,
+              path: null,
+              savedToGallery: false,
+              isMessage: false,
+              fileSize: receivingFile.file.size,
+              peerAlias: receiveState.senderAlias,
+              peerIp: receiveState.sender.ip,
+              peerPort: receiveState.sender.port,
+              peerFingerprint: receiveState.sender.fingerprint,
+              transferType: TransferType.receive,
+              status: TransferStatus.failed,
+              errorMessage: errorMsg,
+              timestamp: DateTime.now().toUtc(),
+            ),
+          );
+      
       _logger.severe('Failed to save file', e, st);
     }
 

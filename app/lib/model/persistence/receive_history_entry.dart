@@ -57,7 +57,8 @@ class ReceiveHistoryEntry with ReceiveHistoryEntryMappable {
     required this.savedToGallery,
     required this.isMessage,
     required this.fileSize,
-    required this.peerAlias,
+    required String peerAlias,
+    String? senderAlias,
     this.peerIp,
     this.peerPort,
     this.peerFingerprint,
@@ -65,7 +66,7 @@ class ReceiveHistoryEntry with ReceiveHistoryEntryMappable {
     this.status = TransferStatus.success,
     this.errorMessage,
     required this.timestamp,
-  });
+  }) : peerAlias = senderAlias ?? peerAlias;
 
   /// Backward compatibility: getter for senderAlias
   @Deprecated('Use peerAlias instead')

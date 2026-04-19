@@ -198,10 +198,22 @@ class UpdateHistoryEntryAction extends AsyncReduxAction<ReceiveHistoryService, L
     }
 
     final existing = state[index];
-    final updated = existing.copyWith(
+    final updated = ReceiveHistoryEntry(
+      id: existing.id,
+      fileName: existing.fileName,
+      fileType: existing.fileType,
+      path: path ?? existing.path,
+      savedToGallery: existing.savedToGallery,
+      isMessage: existing.isMessage,
+      fileSize: existing.fileSize,
+      peerAlias: existing.peerAlias,
+      peerIp: existing.peerIp,
+      peerPort: existing.peerPort,
+      peerFingerprint: existing.peerFingerprint,
+      transferType: existing.transferType,
       status: status ?? existing.status,
       errorMessage: errorMessage ?? existing.errorMessage,
-      path: path ?? existing.path,
+      timestamp: existing.timestamp,
     );
 
     final newState = [...state];

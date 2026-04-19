@@ -1,7 +1,9 @@
 import 'package:common/model/file_type.dart';
 import 'package:dart_mappable/dart_mappable.dart';
+import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:localsend_app/gen/strings.g.dart';
+import 'package:localsend_app/model/persistence/transfer_type.dart';
 
 part 'receive_history_entry.mapper.dart';
 
@@ -21,7 +23,30 @@ class ReceiveHistoryEntry with ReceiveHistoryEntryMappable {
   final bool isMessage;
 
   final int fileSize;
-  final String senderAlias;
+
+  /// The alias of the peer device.
+  /// For received files: this is the sender's alias
+  /// For sent files: this is the receiver's alias
+  final String peerAlias;
+
+  /// IP address of the peer device (for retry functionality)
+  final String? peerIp;
+
+  /// Port of the peer device (for retry functionality)
+  final int? peerPort;
+
+  /// Fingerprint of the peer device (for retry functionality)
+  final String? peerFingerprint;
+
+  /// Type of transfer: send or receive
+  final TransferType transferType;
+
+  /// Status of the transfer
+  final TransferStatus status;
+
+  /// Error message if the transfer failed
+  final String? errorMessage;
+
   final DateTime timestamp;
 
   const ReceiveHistoryEntry({
@@ -32,9 +57,19 @@ class ReceiveHistoryEntry with ReceiveHistoryEntryMappable {
     required this.savedToGallery,
     required this.isMessage,
     required this.fileSize,
-    required this.senderAlias,
+    required this.peerAlias,
+    this.peerIp,
+    this.peerPort,
+    this.peerFingerprint,
+    this.transferType = TransferType.receive,
+    this.status = TransferStatus.success,
+    this.errorMessage,
     required this.timestamp,
   });
+
+  /// Backward compatibility: getter for senderAlias
+  @Deprecated('Use peerAlias instead')
+  String get senderAlias => peerAlias;
 
   /// Format string using the intl package.
   /// Because the raw timestamp is saved in UTC, we need to transform it to local time zone first.
@@ -43,6 +78,15 @@ class ReceiveHistoryEntry with ReceiveHistoryEntryMappable {
     final languageTag = LocaleSettings.currentLocale.languageTag;
     return '${DateFormat.yMd(languageTag).format(localTimestamp)} ${DateFormat.jm(languageTag).format(localTimestamp)}';
   }
+
+  bool get canRetry =>
+      status == TransferStatus.failed &&
+      peerIp != null &&
+      peerPort != null;
+
+  bool get isSuccess => status.isSuccess;
+  bool get isFailed => status.isFailed;
+  bool get isCanceled => status.isCanceled;
 
   static const fromJson = ReceiveHistoryEntryMapper.fromJson;
 }

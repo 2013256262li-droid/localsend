@@ -1,4 +1,5 @@
 import 'package:common/model/file_type.dart';
+import 'package:localsend_app/gen/strings.g.dart';
 import 'package:localsend_app/model/persistence/receive_history_entry.dart';
 import 'package:localsend_app/model/persistence/transfer_type.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
@@ -20,13 +21,13 @@ extension HistoryFilterExtension on HistoryFilter {
       case HistoryFilter.all:
         return '全部';
       case HistoryFilter.success:
-        return '成功';
+        return t.general.done;
       case HistoryFilter.failed:
-        return '失败';
+        return t.general.error;
       case HistoryFilter.send:
-        return '发送';
+        return t.sendTab.title;
       case HistoryFilter.receive:
-        return '接收';
+        return t.receiveTab.title;
     }
   }
 
